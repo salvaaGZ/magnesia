@@ -452,14 +452,29 @@
     for (const v of vals) { const s = v.replace(/[^\d.,]/g, ''), m = s.match(/^\d+(?:([.,])\d{3})*(?:([.,])(\d+))?$/); if (m && m[2] && m[1] !== m[2] && (m[1] || m[3].length !== 3 || /^0|^\d{4}/.test(s))) return m[2]; }
     return '';
   }
+  /* por si el iPhone escribe la fecha corta de aquí (29/12/26, 7:05) en vez de la completa */
+  const healthDate = s => { const m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4}|\d{2})(?:\D+(\d{1,2}):(\d\d))?/); return m ? new Date(m[3].length < 4 ? 2000 + +m[3] : +m[3], m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0)).getTime() : parseDate(s); };
   const isHealth = t => /^\s*magnesia-salud\b/.test(t || '');
+  /* el atajo nuevo copia listas (fechas, valores…) por tipo de dato; se emparejan aquí en líneas sueltas */
+  function healthLines(text) {
+    const out = ['magnesia-salud 1'], tail = [], B = {}; let k = '', p = '';
+    text.split(/\r?\n/).slice(1).forEach(l => { const s = l.trim(); if (s[0] === '=') { k = s.slice(1); B[k] = {}; p = ''; } else if (/^:[a-z]$/.test(s)) B[k] && (B[k][p = s[1]] = []); else if (s === 'fin') out.fin = true; else if (s && k && p) B[k][p].push(s); });
+    Object.entries(B).forEach(([k, { d = [], e = [], v = [], u = [] }]) => {
+      if (k === 'sleep' ? d.length !== e.length || d.length !== v.length : d.length !== v.length) return tail.push([k, d.length + ' fechas', v.length + ' valores', (d[0] || '') + ' ' + (v[0] || '')].join('\t'));
+      /* un total por día: si llegan varios, el iPhone no los ha agrupado y sumarlos contaría dos veces reloj y teléfono */
+      if ((k === 'steps' || k === 'kcal') && new Set(d.map(x => dayKey(healthDate(x)))).size < d.length) return tail.push([k, 'sin agrupar', d.length + ' valores'].join('\t'));
+      d.forEach((x, i) => out.push([k, x, k === 'sleep' ? e[i] : v[i], k === 'sleep' ? v[i] : u[i] || u[0] || ''].join('\t')));
+    });
+    return { text: [...out, ...tail].join('\n'), fin: !!out.fin };
+  }
   function parseHealth(text) {
     if (!isHealth(text)) throw new Error('Ese texto no viene del atajo de Salud.');
+    let fin = true; if (/^\s*magnesia-salud 2/.test(text)) ({ text, fin } = healthLines(text.trim()));
     const days = {}, nights = [], bad = [], lines = text.split(/\r?\n/).slice(1), sep = healthSep(lines.map(l => l.split('\t')).filter(c => HLIM[c[0].trim()]).map(c => c[2] || '')); const put = (d, k, v) => { (days[d] = days[d] || {})[k] = v; };
     lines.forEach(l => {
       const c = l.split('\t'), k = c[0].trim(); if (!k || k === 'fin') return;
-      if (k === 'sleep') { const a = parseDate((c[1] || '').trim()), b = parseDate((c[2] || '').trim()); if (!(b > a) || b - a > DAY) { bad.push(l); return; } nights.push([a, b, c[3] || '']); return; }
-      const t = parseDate((c[1] || '').trim()), u = (c[3] || '').trim().toLowerCase(); let v = HLIM[k] ? healthNum(k, c[2] || '', sep) : NaN;
+      if (k === 'sleep') { const a = healthDate((c[1] || '').trim()), b = healthDate((c[2] || '').trim()); if (!(b > a) || b - a > DAY) { bad.push(l); return; } nights.push([a, b, c[3] || '']); return; }
+      const t = healthDate((c[1] || '').trim()), u = (c[3] || '').trim().toLowerCase(); let v = HLIM[k] ? healthNum(k, c[2] || '', sep) : NaN;
       if (k === 'kg') v = /^(lb|libra)/.test(u) ? v * LB : /^st/.test(u) ? v * 14 * LB : /^g/.test(u) ? v / 1000 : v;
       if (k === 'fat' && v > 0 && v < 1) v *= 100; if (k === 'kcal' && /^kj/.test(u)) v /= 4.184;
       if (!isFinite(t) || !(v >= HLIM[k]?.[0] && v <= HLIM[k][1])) { if (HLIM[k] && (c[2] || '').trim() || !HLIM[k]) bad.push(l); return; }
@@ -469,7 +484,7 @@
     const awake = /vigilia|awake|despiert/i, bed = /cama|in ?bed/i, asleep = nights.filter(n => !awake.test(n[2]) && !bed.test(n[2])), has = new Set(asleep.map(n => nightOf(n[1]))), use = [...asleep, ...nights.filter(n => bed.test(n[2]) && !has.has(nightOf(n[1])))].sort((a, b) => a[0] - b[0]);
     const sum = {}; let end = 0; use.forEach(([a, b]) => { const from = Math.max(a, end); if (b > from) { const d = nightOf(b); sum[d] = (sum[d] || 0) + b - from; end = b; } });
     Object.entries(sum).forEach(([d, ms]) => put(d, 'sleep', Math.round(ms / 6e4)));
-    return { days, bad };
+    return { days, bad, fin };
   }
   /* la noche cuenta para el día en que te despiertas */
   const nightOf = t => dayKey(t + 6 * 36e5);
