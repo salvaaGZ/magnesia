@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Crea el atajo «Salud a Magnesia» para el iPhone.
+"""Crea el atajo «Salud a MAGNA» para el iPhone.
 
 Lee la app Salud, monta un texto con una línea por dato y lo copia en el portapapeles
 (solo en el iPhone, sin pasar a otros dispositivos). No usa internet.
@@ -19,7 +19,7 @@ Los nombres de los tipos son los internos de Apple (van en inglés aunque el iPh
 """
 import os, plistlib, subprocess, sys, uuid
 
-NAME = 'Salud a Magnesia'
+NAME = 'Salud a MAGNA'
 TYPES = [('kg', 'Weight', 90), ('fat', 'Body Fat Percentage', 90), ('hr', 'Resting Heart Rate', 30), ('sleep', 'Sleep', 7), ('steps', 'Steps', 30), ('kcal', 'Active Calories', 30)]
 ISO = {'Type': 'WFDateFormatVariableAggrandizement', 'WFDateFormatStyle': 'ISO 8601', 'WFISO8601IncludeTime': True}
 uid = lambda: str(uuid.uuid4()).upper()
@@ -61,7 +61,7 @@ def block(key, label, days, daily):
 
 
 def build():
-    acts = [act('comment', {'WFCommentActionText': 'Lee la app Salud y copia los datos para Magnesia. No usa internet: se quedan en este iPhone. Al terminar, abre Magnesia y toca «Traer de Salud».'})]
+    acts = [act('comment', {'WFCommentActionText': 'Lee la app Salud y copia los datos para MAGNA. No usa internet: se quedan en este iPhone. Al terminar, abre MAGNA y toca «Traer de Salud».'})]
     parts = ['magnesia-salud 2\n']
     def copy(end):
         body = act('gettext', {'UUID': uid(), 'WFTextActionText': text(parts + [end])})
@@ -71,7 +71,7 @@ def build():
         # copia lo ligero antes de pedir lo pesado: si algo se atasca, eso ya se puede traer
         if i == 2: acts += copy('')
     acts += copy('fin')
-    acts.append(act('alert', {'UUID': uid(), 'WFAlertActionTitle': 'Datos copiados', 'WFAlertActionMessage': 'Abre Magnesia, entra en Progreso, Salud, y toca «Traer de Salud».', 'WFAlertActionCancelButtonShown': False}))
+    acts.append(act('alert', {'UUID': uid(), 'WFAlertActionTitle': 'Datos copiados', 'WFAlertActionMessage': 'Abre MAGNA, entra en Progreso, Salud, y toca «Traer de Salud».', 'WFAlertActionCancelButtonShown': False}))
     return {'WFWorkflowActions': acts, 'WFWorkflowClientVersion': '3100.0.4.2', 'WFWorkflowMinimumClientVersion': 900, 'WFWorkflowMinimumClientVersionString': '900',
             'WFWorkflowIcon': {'WFWorkflowIconStartColor': 4282601983, 'WFWorkflowIconGlyphNumber': 59843}, 'WFWorkflowImportQuestions': [], 'WFWorkflowTypes': [], 'WFQuickActionSurfaces': [],
             'WFWorkflowHasOutputFallback': False, 'WFWorkflowHasShortcutInputVariables': False, 'WFWorkflowInputContentItemClasses': [],

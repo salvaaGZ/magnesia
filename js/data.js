@@ -1,4 +1,4 @@
-/* Biblioteca de ejercicios de Magnesia. Textos propios.
+/* Biblioteca de ejercicios de MAGNA. Textos propios.
    Formato: id|nombre|equipo|músculo principal|secundarios|tipo|patrón
    tipo: wr peso+reps · r reps · bw lastre+reps · as asistido+reps · t tiempo · wt peso+tiempo · dt distancia+tiempo · wd peso+distancia */
 (function (root) {

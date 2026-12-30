@@ -1,4 +1,4 @@
-/* Lógica pura de Magnesia: sin DOM ni almacenamiento, para poder probarla con Node.
+/* Lógica pura de MAGNA: sin DOM ni almacenamiento, para poder probarla con Node.
    Los pesos se guardan siempre en kg, las distancias en km y los tiempos en segundos. */
 (function (root) {
   const DATA = typeof module !== 'undefined' ? require('./data.js') : root.DATA;
@@ -372,11 +372,11 @@
     const n = norm(name), c = [...st.custom, ...DATA.EXERCISES].find(e => norm(e.name) === n);
     return c || (DATA.ALIASES[n] && BY_ID[DATA.ALIASES[n]]) || null;
   }
-  /* Importa CSV de Hevy, de Strong o de Magnesia. Devuelve lo nuevo sin tocar el estado. */
+  /* Importa CSV de Hevy, de Strong o de MAGNA. Devuelve lo nuevo sin tocar el estado. */
   function importCSV(st, text, fallbackUnit = 'kg') {
     const rows = parseCSV(text); if (!rows.length) throw new Error('El archivo está vacío.');
     const k = Object.keys(rows[0]), strong = k.includes('workout_name');
-    if (!strong && !(k.includes('exercise_title') && k.includes('start_time'))) throw new Error('No reconozco las columnas. Sirven los CSV de entrenamientos de Hevy, Strong o Magnesia.');
+    if (!strong && !(k.includes('exercise_title') && k.includes('start_time'))) throw new Error('No reconozco las columnas. Sirven los CSV de entrenamientos de Hevy, Strong o MAGNA.');
     const custom = [], ws = new Map(), tmp = { ...st, custom: [...st.custom] };
     const TT = { warmup: 'w', w: 'w', dropset: 'd', drop_set: 'd', d: 'd', failure: 'f', f: 'f' };
     let bad = 0;
