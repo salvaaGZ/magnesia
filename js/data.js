@@ -297,6 +297,7 @@ yoga|Yoga|otro|cuerpo||t|isometrico`;
     'elevacion laterales mancuerna': 'lateral_manc', 'vuelos laterales sentado mancuerna': 'lateral_sentado', 'elevacion lateral sentado mancuerna': 'lateral_sentado', 'seated lateral raise dumbbell': 'lateral_sentado',
     'elevacion lateral a un brazo cable': 'lateral_polea', 'aperturas inclinadas mancuerna': 'apertura_inc_manc', 'aperturas mancuerna': 'apertura_manc', 'press de pecho maquina': 'press_pecho_maq',
     'chest press machine': 'press_pecho_maq', 'press de banca en declive maquina': 'press_declinado_maq', 'jalon al pecho a un brazo': 'jalon_unilateral', 'jalon de remo a un brazo': 'remo_polea_uni',
+    'remo sentado con cable agarre recto': 'remo_polea', 'empuje de cadera maquina': 'hip_thrust_maq', 'extension de triceps por encima de la cabeza cable': 'ext_triceps_cabeza',
     'remo en punta': 'remo_t', 'remo con mancuerna': 'remo_manc', 'remo sentado con cable': 'remo_polea', 'remo sentado con agarre en v cable': 'remo_polea',
     'remo iso lateral': 'remo_iso', 'iso lateral row machine': 'remo_iso', 'remo inclinado con apoyo de pecho mancuerna': 'remo_pecho_apoyado', 'remo inclinado mancuerna': 'remo_inclinado_manc',
     'bent over row dumbbell': 'remo_inclinado_manc', 'remo bajo suspension': 'remo_invertido', 'rack pull': 'rack_pull', 'tiron a la cara': 'face_pull',

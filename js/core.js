@@ -12,7 +12,7 @@
     return {
       v: 1,
       settings: {
-        unit: 'kg', dist: 'km', len: 'cm', theme: 'auto', rest: 120, rpe: true, formula: 'auto', prev: 'any',
+        unit: 'kg', dist: 'km', len: 'cm', theme: 'auto', rest: 120, rpe: true, formula: 'auto', prev: 'routine',
         warmup: [{ p: 0, r: 12 }, { p: 50, r: 8 }, { p: 70, r: 5 }, { p: 85, r: 2 }],
         bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], sound: true, vibrate: true, wake: true,
         weekGoal: 4, setGoal: 10, name: '', bwVolume: false, suggest: true
@@ -79,7 +79,8 @@
     const out = [];
     for (const w of sorted(st)) {
       if (w.id === opts.exclude || (opts.before && w.start >= opts.before)) continue;
-      const sets = w.items.filter(i => i.ex === exId).flatMap(i => i.sets.filter(s => s.done));
+      if (opts.routineId && w.routineId !== opts.routineId) continue;
+      const its = w.items.filter(i => i.ex === exId), sets = (opts.routineId && its.length > 1 ? [its[opts.occ] || its[0]] : its).flatMap(i => i.sets.filter(s => s.done));
       if (sets.length) out.push({ w, date: w.start, sets });
       if (opts.limit && out.length >= opts.limit) break;
     }
@@ -135,7 +136,8 @@
   /* ---------- valores anteriores ---------- */
   function prevSets(st, exId, routineId, occurrence = 0) {
     let list = sorted(st).filter(w => w.items.some(i => i.ex === exId && i.sets.some(s => s.done)));
-    if (st.settings.prev === 'routine' && routineId) list = list.filter(w => w.routineId === routineId);
+    /* primero la misma rutina: el mismo ejercicio puede llevar otros pesos en otro día */
+    if (st.settings.prev === 'routine' && routineId) { const own = list.filter(w => w.routineId === routineId); if (own.length) list = own; }
     if (!list[0]) return [];
     const its = list[0].items.filter(i => i.ex === exId);
     return (its[occurrence] || its[0]).sets.filter(s => s.done);
@@ -155,11 +157,28 @@
     if (LOWER.includes(ex.m) && ex.eq === 'maquina' && ex.pat === 'sentadilla') return lb ? 10 * LB : 5;
     return lb ? 5 * LB : 2.5;
   }
+  /* Metas de la rutina. Una serie puede llevar su propio rango (lo-hi) o unas repeticiones fijas (reps) */
+  const workSets = it => (it.sets || []).filter(s => !s.t || s.t === 'n');
+  const goalOf = (it, s) => s.lo || s.hi ? [+s.lo || +s.hi, +s.hi || +s.lo] : +s.reps && !(it.rmin && it.rmax && !stepped(it)) ? [+s.reps, +s.reps] : it.rmin || it.rmax ? [+it.rmin || +it.rmax, +it.rmax || +it.rmin] : null;
+  /* series distintas entre sí: pirámides, series pesadas con otras ligeras... */
+  function stepped(it) {
+    const w = workSets(it), n = f => new Set(w.map(f)).size > 1;
+    return n(s => s.kg === '' || s.kg == null ? '' : +s.kg) || n(s => (s.lo || '') + '-' + (s.hi || '')) || !(it.rmin || it.rmax) && n(s => s.reps || '');
+  }
+  /* reps fijas y sin rango: se repite lo pautado, sin subir solo */
+  const ownPlan = it => { const w = workSets(it); if (w.some(s => s.done !== undefined)) return w.some(s => s.lo); return w.length > 0 && (stepped(it) || !(it.rmin || it.rmax) && w.every(s => +s.reps > 0)); };
+  function planSet(st, it, s, p) {
+    const g = goalOf(it, s), odd = p && +s.kg > 0 && (+p.kg > s.kg * 4 || +p.kg < s.kg / 4); /* una errata de la última vez no se arrastra */
+    if (odd) p = null; const kg = p && p.kg !== '' && p.kg != null ? p.kg : s.kg ?? '';
+    if (!g) return { kg, reps: p ? p.reps : s.reps ?? '' };
+    const [lo, hi] = g; if (lo === hi || !p || !(p.reps > 0) || !st.settings.suggest) return { kg, reps: lo === hi || !p ? lo : p.reps || lo };
+    return p.reps >= hi ? { kg: +kg > 0 ? round(+kg + increment(st, getEx(st, it.ex))) : kg, reps: lo } : { kg, reps: p.reps < lo ? lo : +p.reps + 1 };
+  }
   /* Doble progresión: primero reps hasta el tope del rango, después peso. Descarga si hay estancamiento. */
-  function suggest(st, item) {
+  function suggest(st, item, routineId, occ = 0) {
     const ex = getEx(st, item.ex);
-    if (!['wr', 'bw'].includes(ex.type)) return null;
-    const hist = exHistory(st, item.ex, { limit: 4 });
+    if (!['wr', 'bw'].includes(ex.type) || ownPlan(item)) return null;
+    const own = routineId ? exHistory(st, item.ex, { limit: 4, routineId, occ }) : [], hist = own.length || routineId && workSets(item).some(s => +s.kg > 0 && s.done === undefined) ? own : exHistory(st, item.ex, { limit: 4 });
     if (!hist.length) return null;
     const last = hist[0].sets.filter(s => (!s.t || s.t === 'n' || s.t === 'f') && s.reps > 0);
     if (!last.length) return null;
@@ -282,16 +301,31 @@
     const w = { id: uid(), routineId: routine ? routine.id : null, title: routine ? routine.name : '', notes: '', start: now, end: null, items: [] };
     if (routine) w.items = routine.items.map(it => {
       const seen = routine.items.slice(0, routine.items.indexOf(it)).filter(x => x.ex === it.ex).length;
-      const prev = prevSets(st, it.ex, routine.id, seen), sug = st.settings.suggest ? suggest(st, it) : null;
+      const sug = st.settings.suggest ? suggest(st, it, routine.id, seen) : null, own = ownPlan(it);
+      let prev = prevSets(st, it.ex, routine.id, seen); if (workSets(it).some(s => +s.kg > 0) && !st.workouts.some(w => w.routineId === routine.id && w.items.some(i => i.ex === it.ex))) prev = [];
       return { ...it, id: uid(), sets: it.sets.map((s, i) => {
-        const p = matchPrev(prev, it.sets, i) || {}, work = !s.t || s.t === 'n';
-        return { t: s.t || 'n', kg: work && sug ? sug.kg : p.kg ?? s.kg ?? '', reps: work && sug ? sug.reps : p.reps ?? s.reps ?? it.rmin ?? '', sec: p.sec ?? s.sec ?? '', km: p.km ?? s.km ?? '', rpe: '', done: false };
+        const q = matchPrev(prev, it.sets, i), p = q || {}, work = !s.t || s.t === 'n', goal = s.lo || s.hi ? { lo: s.lo, hi: s.hi } : {};
+        if (own && work) return { t: 'n', ...planSet(st, it, s, q), sec: '', km: '', rpe: '', done: false, ...(goalOf(it, s) ? { lo: goalOf(it, s)[0], hi: goalOf(it, s)[1] } : {}) };
+        return { ...goal, t: s.t || 'n', kg: work && sug ? sug.kg : p.kg ?? s.kg ?? '', reps: work && sug ? sug.reps : p.reps ?? (s.reps || it.rmin || ''), sec: p.sec ?? s.sec ?? '', km: p.km ?? s.km ?? '', rpe: '', done: false };
       }) };
     });
     return w;
   }
   const asRoutineItems = w => w.items.map(it => ({ id: uid(), ex: it.ex, rest: it.rest, note: it.note || '', ss: it.ss ?? null, rmin: it.rmin || '', rmax: it.rmax || '',
-    sets: it.sets.map(s => ({ t: s.t, kg: s.kg, reps: s.reps, sec: s.sec, km: s.km })) }));
+    sets: it.sets.map(s => ({ t: s.t, kg: s.kg, reps: s.lo ? s.lo === s.hi ? s.lo : '' : s.reps, sec: s.sec, km: s.km, ...(s.lo && s.lo !== s.hi ? { lo: s.lo, hi: s.hi } : {}) })) }));
+  /* Pone rutinas traídas de fuera. Las que ya existían con ese nombre se sustituyen y conservan su historial */
+  function mergeRoutines(st, folders, routines) {
+    const key = s => norm(s), fo = folders.map(f => { const h = st.folders.find(x => key(x.name) === key(f.name)); return h || { id: uid(), name: f.name, ...(f.closed ? { closed: true } : {}) }; });
+    const touched = new Set(), fresh = routines.map(r => {
+      const h = st.routines.find(x => key(x.name) === key(r.name)); if (h && h.folderId) touched.add(h.folderId);
+      return { ...r, id: h ? h.id : uid(), ...(h && h.color != null ? { color: h.color } : {}), folderId: fo[r.folder] ? fo[r.folder].id : null, folder: undefined };
+    });
+    const ids = new Set(fresh.map(r => r.id)); st.routines = [...fresh, ...st.routines.filter(r => !ids.has(r.id))];
+    const keep = new Set(fo.map(f => f.id)); st.folders = [...fo, ...st.folders.filter(f => !keep.has(f.id) && (!touched.has(f.id) || st.routines.some(r => r.folderId === f.id)))];
+    const all = new Set(st.routines.map(r => r.id)), by = new Map(fresh.map(r => [key(r.name), r.id]));
+    st.workouts.forEach(w => { if ((!w.routineId || !all.has(w.routineId)) && by.has(key(w.title))) w.routineId = by.get(key(w.title)); });
+    return fresh;
+  }
   const routineChanged = (r, w) => JSON.stringify(r.items.map(i => [i.ex, i.sets.map(s => s.t || 'n')])) !== JSON.stringify(w.items.map(i => [i.ex, i.sets.map(s => s.t || 'n')]));
   function estimate(items, st) {
     return items.reduce((a, it) => a + it.sets.reduce((b, s) => b + (+s.sec || 40) + (s.t === 'd' ? 5 : s.t === 'w' ? 45 : it.rest ?? st.settings.rest), 45), 0);
@@ -486,6 +520,6 @@
 
   const api = { DAY, LB, uid, round, norm, defaults, BY_ID, getEx, allEx, has, alternatives, e1rm, bodyweight, setVolume, setHasData, workoutStats, sorted, exHistory, sessionBest, METRICS, metricsFor,
     records, repRecords, prsOf, prevSets, matchPrev, increment, suggest, plates, warmup, dayStart, addDays, weekStart, dayKey, streak, restDays, muscleSets, recovery, nextRoutine, weekly, report,
-    startFrom, asRoutineItems, routineChanged, estimate, parseCSV, parseDate, importCSV, isMeasures, importMeasures, toCSV, program };
+    startFrom, goalOf, mergeRoutines, asRoutineItems, routineChanged, estimate, parseCSV, parseDate, importCSV, isMeasures, importMeasures, toCSV, program };
   if (typeof module !== 'undefined') module.exports = api; else root.CORE = api;
 })(typeof window !== 'undefined' ? window : globalThis);

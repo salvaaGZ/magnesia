@@ -1,6 +1,6 @@
 /* Copia local primero: abre al instante aunque en el gimnasio no haya cobertura.
    Al publicar cambios hay que subir el número de V; el móvil descarga la versión nueva entera y la usa en la siguiente apertura. */
-const V = 'magnesia-8', LETRA = 'letra-magnesia', FUENTE = 'https://fonts.gstatic.com/s/archivo/v25/k3kQo8UDI-1M0wlSfdnoLmvDIaI.woff2';
+const V = 'magnesia-9', LETRA = 'letra-magnesia', FUENTE = 'https://fonts.gstatic.com/s/archivo/v25/k3kQo8UDI-1M0wlSfdnoLmvDIaI.woff2';
 const FILES = ['./', 'index.html', 'css/app.css', 'js/data.js', 'js/core.js', 'js/figdata.js', 'js/figures.js', 'js/cuerpo.js', 'img/figura.webp', 'img/figura-luz.webp', 'js/ui.js', 'js/app.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
 const letra = () => caches.open(LETRA).then(c => c.match(FUENTE).then(r => r || fetch(FUENTE, { mode: 'cors', credentials: 'omit' }).then(r => { if (r.ok) c.put(FUENTE, r.clone()); return r; })));

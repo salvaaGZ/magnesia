@@ -160,3 +160,6 @@ ol.tips { padding-left: 24px; margin: 0; display: grid; gap: 10px; } ol.tips li:
 @media (max-height: 740px) and (max-width: 860px) { body { --sh: 68px; } .foco .ft { margin-top: calc(8px + env(safe-area-inset-top)); } .foco .fh { margin-top: 6px; min-height: 0; } .foco h1 { font-size: calc(var(--fs, 42) * .82 * var(--px)); } .foco .fh .prev { min-height: 34px; margin: 0; } .rnd { width: 56px; height: 56px; } .stp input.num { font-size: min(84px, 11.5dvh, calc((min(100vw, 520px) - 188px) / (var(--n, 2) * .79))) !important; } .stps { gap: 8px; margin: 8px 0 12px; } }
 @media (max-width: 360px) { :root { --gut: 18px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+/* notas de la rutina */
+.item .rnote { font-size: 14px; line-height: 1.45; color: var(--mute); margin-top: 6px; white-space: pre-line; overflow-wrap: anywhere; } .item .rvid { display: inline-block; padding: 8px 0 4px; } .foco .rvid { display: inline-block; }
+.item.top { align-items: flex-start; }
