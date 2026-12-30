@@ -44,6 +44,7 @@
 
   /* ---------- disco de la marca ---------- */
   let pid = 0;
+  const logo = () => '<svg class="logo" viewBox="86 116 340 280" aria-hidden="true"><defs><linearGradient id="lia" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF3B30"/><stop offset="1" stop-color="#B90E0E"/></linearGradient><linearGradient id="lib" x1="0" y1="0" x2=".6" y2="1"><stop offset="0" stop-color="#A31815"/><stop offset="1" stop-color="#560C0A"/></linearGradient></defs><path d="M86 396V116L172 230V396z" fill="url(#lia)"/><path d="M426 396V116L340 230V396z" fill="url(#lia)"/><path d="M86 116H178L256 220V342z" fill="currentColor"/><path d="M426 116H334L256 220V342z" fill="url(#lib)"/></svg>';
   const plate = () => '<svg class="plate" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="100" class="d"/><circle cx="100" cy="100" r="78" class="l"/><circle cx="100" cy="100" r="38" class="h"/><circle cx="100" cy="100" r="14" class="d"/></svg>';
 
   /* ---------- barra con discos ---------- */
@@ -190,5 +191,5 @@
     if (iOS) { const f = new File([data], name, { type: type || data.type }); if (navigator.canShare?.({ files: [f] })) return void navigator.share({ files: [f] }).catch(() => { }); }
     const a = document.createElement('a'), u = URL.createObjectURL(data instanceof Blob ? data : new Blob([data], { type })); a.href = u; a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
   }
-  window.UI = { esc, nf, U, clock, parseClock, dur, date, ago, fmtMetric, fmtSet, icon, plate, thumb, exThumb, barbell, sideText, body, figura, spark, VISTA, LAM, FUERZA, chart, hydrate, DB, shrink, toast, sheet, closeSheet, ask, sound, download, iOS, installed };
+  window.UI = { esc, nf, U, clock, parseClock, dur, date, ago, fmtMetric, fmtSet, icon, plate, logo, thumb, exThumb, barbell, sideText, body, figura, spark, VISTA, LAM, FUERZA, chart, hydrate, DB, shrink, toast, sheet, closeSheet, ask, sound, download, iOS, installed };
 })();

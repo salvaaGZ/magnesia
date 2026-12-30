@@ -28,7 +28,7 @@ button { cursor: pointer; } :focus-visible { outline: 3px solid var(--ink); outl
 
 /* cabecera de ordenador */
 .top { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 0 var(--gut); } .top > div { max-width: 1160px; margin: auto; height: 72px; display: flex; align-items: center; gap: 28px; }
-.brand { font-weight: 750; font-size: 18px; text-decoration: none; margin-right: auto; display: flex; align-items: center; gap: 10px; } .brand .plate { width: 30px; }
+.brand { font-weight: 750; font-size: 18px; text-decoration: none; margin-right: auto; display: flex; align-items: center; gap: 10px; } .logo { display: block; width: 30px; height: auto; flex: none; }
 .top nav { display: flex; gap: 26px; } .top a.nav { text-decoration: none; color: var(--mute); padding: 12px 0; font-weight: 550; font-size: 15px; } .top a.nav:hover { color: var(--ink); } .top a.nav.on { color: var(--hotx); font-weight: 800; }
 main { max-width: 1160px; margin: auto; padding: 24px var(--gut) 0; outline: none; }
 .head { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 26px; flex-wrap: wrap; } .head > div:first-child { flex: 1; min-width: 220px; } .head small { display: block; margin-top: 8px; font-size: 15px; } .head .link { display: inline-block; margin-bottom: 12px; }

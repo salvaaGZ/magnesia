@@ -57,7 +57,7 @@
   const recLevel = v => v >= 85 ? 0 : v >= 65 ? 1 : v >= 45 ? 2 : v >= 25 ? 3 : 4;
   function vToday() {
     const gear = `<a class="ghost" href="#/ajustes" aria-label="Ajustes">${icon('gear')}</a>`;
-    if (!S.workouts.length && !S.routines.length && !S.active) return stage('hoy', { v: 'b', sets: { dorsal: 4, espalda: 4, trapecio: 3, hombro: 3 }, top: `<b class="row" style="gap:10px;font-size:17px;margin:0"><span style="width:28px">${X.plate()}</span>Magnesia</b>${gear}`, title: 'Entrena lo que toca', sub: '<p class="sub">Tu cuerpo te dice qué está listo. Magnesia te lo enseña.</p>', cta: setSlab(['Traer mi historial', 'next', 'data-a="importFile"']) })
+    if (!S.workouts.length && !S.routines.length && !S.active) return stage('hoy', { v: 'b', sets: { dorsal: 4, espalda: 4, trapecio: 3, hombro: 3 }, top: `<b class="row" style="gap:10px;font-size:17px;margin:0">${X.logo()}Magnesia</b>${gear}`, title: 'Entrena lo que toca', sub: '<p class="sub">Tu cuerpo te dice qué está listo. Magnesia te lo enseña.</p>', cta: setSlab(['Traer mi historial', 'next', 'data-a="importFile"']) })
       + (matchMedia('(pointer: coarse)').matches && !X.installed() && location.protocol.startsWith('http') ? `<section style="margin-bottom:28px"><h2 style="margin-bottom:6px">Ponla en tu pantalla de inicio</h2><p>${X.iOS ? 'En Safari, toca Compartir y luego «Añadir a pantalla de inicio».' : 'En Chrome, abre el menú ⋮ y toca «Añadir a pantalla de inicio» o «Instalar».'} Hazlo antes de apuntar nada${X.iOS ? ': en iPhone, lo que guardes aquí no pasa a la app instalada' : ''}.</p></section>` : '')
       + `<section><p class="mute" style="margin-bottom:10px">Si vienes de Hevy o Strong, trae tu historial en un minuto: elige el archivo de entrenamientos y, si quieres, el de medidas a la vez. También vale una copia de Magnesia. Todo se guarda en este dispositivo, sin cuenta.</p>${[['href="#/entrenador"', 'Crear un programa', 'Responde unas preguntas y recibe rutinas con progresión'], ['data-a="startEmpty"', 'Entrenar ahora', 'Empieza vacío y añade ejercicios sobre la marcha'], ['data-a="demo"', 'Ver con datos de ejemplo', 'Cuatro meses de entrenos inventados para curiosear']].map(([at, h, t]) => { const g = at[0] === 'h' ? 'a' : 'button'; return `<${g} class="item" ${at}><div class="grow"><h3>${h}</h3><small>${t}</small></div>${icon('next')}</${g}>`; }).join('')}</section>`;
     const ws = C.weekStart(Date.now()), by = {}, today = C.dayKey(Date.now()); C.sorted(S).forEach(w => by[C.dayKey(w.start)] ??= w);
@@ -312,10 +312,22 @@
   const HE = { kcal: ['Calorías', 'calorías activas', v => nf(v, 0) + ' kcal', 'bar'], steps: ['Pasos', 'pasos al día', v => nf(v, 0) + ' pasos', 'bar'], sleep: ['Sueño', 'de sueño', v => X.dur(v * 60), 'bar'], hr: ['Pulso', 'pulso en reposo', v => nf(v, 0) + ' lpm', 'line'], kg: ['Peso', 'peso', v => `${nf(U.w(v), 1)} ${S.settings.unit}`, 'line'], fat: ['Grasa', 'grasa corporal', v => nf(v, 1) + ' %', 'line'] };
   const hList = k => (k === 'kg' || k === 'fat' ? S.measures.filter(m => m[k] > 0).map(m => ({ t: m.date, v: m[k] })) : Object.entries(S.health || {}).filter(([, o]) => o[k] > 0).map(([d, o]) => ({ t: C.parseDate(d) + 12 * 36e5, v: o[k] }))).sort((a, b) => a.t - b.t);
   const hSteps = `<ol class="tips" style="margin-top:12px"><li>En el iPhone, abre el atajo «Salud a Magnesia» y espera a que diga «Datos copiados».</li><li>Vuelve aquí y toca «Traer de Salud».</li><li>Si el iPhone pregunta, toca «Pegar».</li></ol>`;
-  const hInstall = `<section class="card"><h2>La primera vez</h2><p style="margin:8px 0 14px">Instala el atajo en el iPhone. Se descarga, lo abres y tocas «Añadir atajo». Si ya tenías uno, borra antes el viejo en la app Atajos.</p><a class="btn wide" href="https://github.com/salvaaGZ/magnesia/raw/main/atajo/Salud%20a%20Magnesia.shortcut" target="_blank" rel="noopener">Instalar el atajo</a></section>`;
+  /* dentro de la app de iPhone, Salud se lee directamente */
+  const NAT = window.MagnesiaNativa; let hBusy = false, hLast = 0;
+  async function syncHealth(manual) {
+    if (!NAT || hBusy || (!manual && Date.now() - hLast < 6e4)) return; hBusy = true;
+    try {
+      const days = S.healthAt ? Math.min(365, Math.ceil((Date.now() - S.healthAt) / C.DAY) + 7) : 365, text = await NAT.salud(days); hLast = Date.now();
+      if (manual) return healthIn(text);
+      const n = C.mergeHealth(S, C.parseHealth(text).days); if (!Object.keys(n).length) return;
+      save(); persist(); if (location.hash === '#/progreso' && ['salud', 'cuerpo'].includes(ui.prog) && !$('#sheet').open) render(true);
+    } catch (e) { if (manual) toast(typeof e === 'string' ? e : e.message || 'No se ha podido leer Salud.'); } finally { hBusy = false; }
+  }
+  const hInstall = NAT ? '' : `<section class="card"><h2>La primera vez</h2><p style="margin:8px 0 14px">Instala el atajo en el iPhone. Se descarga, lo abres y tocas «Añadir atajo». Si ya tenías uno, borra antes el viejo en la app Atajos.</p><a class="btn wide" href="https://github.com/salvaaGZ/magnesia/raw/main/atajo/Salud%20a%20Magnesia.shortcut" target="_blank" rel="noopener">Instalar el atajo</a></section>`;
   function pHealth() {
     const have = Object.keys(HE).filter(k => hList(k).length), any = Object.keys(S.health || {}).length || S.healthAt, k = have.includes(ui.hk) ? ui.hk : have[0], today = C.dayStart(Date.now());
-    const btn = `<button class="btn primary wide" data-a="health">Traer de Salud</button>`;
+    const btn = `<button class="btn primary wide" data-a="health">${NAT ? 'Actualizar ahora' : 'Traer de Salud'}</button>`;
+    if (NAT && !any) return `<div class="stack lg"><p>Peso, grasa, calorías, pasos, sueño y pulso en reposo, junto a tus entrenos. Se guardan solo en este móvil y se actualizan solos al abrir Magnesia.</p>${btn}</div>`;
     if (!any) return `<div class="stack lg"><p>Peso, grasa, calorías, pasos, sueño y pulso en reposo, junto a tus entrenos. Se guardan solo en este móvil.</p>${hInstall}<section class="card"><h2>Cada vez que quieras actualizar</h2>${hSteps}<div style="margin-top:16px">${btn}</div></section></div>`;
     /* media de los últimos 7 días completos; en peso y grasa, el último dato */
     const tile = x => { const l = hList(x); if (x === 'kg' || x === 'fat') return stat(HE[x][2](l[l.length - 1].v), x === 'kg' ? 'Último peso' : 'Última grasa'); const w = l.filter(d => d.t >= C.addDays(today, -7) && (d.t < today || x === 'sleep' || x === 'hr')); const v = w.reduce((a, d) => a + d.v, 0) / w.length; return w.length ? stat(x === 'steps' ? nf(v, 0) : HE[x][2](v), HE[x][0] + ', media 7 días') : ''; };
@@ -323,14 +335,14 @@
     const tr = new Set(S.workouts.map(w => C.dayKey(w.start))), g = [0, 1].map(on => hList(k).filter(d => d.t >= C.addDays(today, -30) && d.t < today && tr.has(C.dayKey(d.t)) === !!on)), avg = a => a.reduce((x, d) => x + d.v, 0) / a.length;
     return `<div class="stack lg"><div>${btn}<p style="margin-top:8px"><small>${S.healthAt ? 'Actualizado ' + esc(X.date(S.healthAt, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })) : ''}</small></p></div>
     <div class="stats hstats">${have.map(tile).join('')}</div>${k ? `<section class="card"><div style="margin-bottom:14px">${chips('hk', have.map(x => [x, HE[x][0]]), k)}</div>${X.chart(HE[k][3], show.map(d => ({ t: d.t, v: dv(d.v) })), back, HE[k][0])}${['kcal', 'steps', 'sleep'].includes(k) && g[0].length > 2 && g[1].length > 2 ? `<p style="margin-top:14px">Días que entrenas: <b>${HE[k][2](avg(g[1]))}</b>. Días de descanso: <b>${HE[k][2](avg(g[0]))}</b>.</p>` : ''}</section>` : ''}
-    <details class="card"><summary>Cómo se actualiza</summary>${hSteps}</details>${hInstall}</div>`;
+    ${NAT ? '' : `<details class="card"><summary>Cómo se actualiza</summary>${hSteps}</details>`}${hInstall}</div>`;
   }
   function healthIn(text) {
     try {
       const r = C.parseHealth(text), n = C.mergeHealth(S, r.days), l = Object.keys(HE).filter(k => n[k]);
       if (!l.length && r.bad.length) return sheet('No entiendo los datos', `<div class="form"><p>El atajo ha traído datos, pero con un formato que no conozco. Haz una captura de esto y pásasela a quien te preparó el atajo:</p><pre class="raw">${esc([...new Map(r.bad.map(b => [b.split('\t')[0], b])).values()].slice(0, 6).join('\n'))}</pre><button class="btn primary" data-a="closeSheet">Entendido</button></div>`);
-      if (!l.length) return sheet('Salud no ha dado datos', '<div class="form"><p>El atajo ha funcionado, pero venía vacío. En el iPhone, abre Ajustes, Privacidad y seguridad, Salud, Atajos, y activa los datos que quieras compartir. Después vuelve a usar el atajo.</p><button class="btn primary" data-a="closeSheet">Entendido</button></div>');
-      save(); persist(); closeSheet(); ui.prog = 'salud'; try { navigator.clipboard.writeText('').catch(() => { }); } catch (e) { } location.hash === '#/progreso' ? render(true) : go('#/progreso'); const miss = [...new Set(r.bad.map(b => b.split('\t')[0]))].filter(k => HE[k] && !n[k]).map(k => HE[k][0].toLowerCase()); toast((r.fin ? 'Al día: ' : 'El atajo no terminó. Ha llegado: ') + l.map(k => HE[k][0].toLowerCase()).join(', ') + (miss.length ? '. No entiendo: ' + miss.join(', ') : ''));
+      if (!l.length) return sheet('Salud no ha dado datos', `<div class="form"><p>${NAT ? 'No ha llegado nada.' : 'El atajo ha funcionado, pero venía vacío.'} En el iPhone, abre Ajustes, Privacidad y seguridad, Salud, ${NAT ? 'Magnesia, y activa los datos que quieras compartir.' : 'Atajos, y activa los datos que quieras compartir. Después vuelve a usar el atajo.'}</p><button class="btn primary" data-a="closeSheet">Entendido</button></div>`);
+      save(); persist(); closeSheet(); ui.prog = 'salud'; if (!NAT) try { navigator.clipboard.writeText('').catch(() => { }); } catch (e) { } location.hash === '#/progreso' ? render(true) : go('#/progreso'); const miss = [...new Set(r.bad.map(b => b.split('\t')[0]))].filter(k => HE[k] && !n[k]).map(k => HE[k][0].toLowerCase()); toast((r.fin ? 'Al día: ' : 'El atajo no terminó. Ha llegado: ') + l.map(k => HE[k][0].toLowerCase()).join(', ') + (miss.length ? '. No entiendo: ' + miss.join(', ') : ''));
     } catch (e) { toast(e.message || 'No se han podido leer los datos.'); }
   }
   const vProgress = () => `<div class="head"><div><h1>Progreso</h1></div>${chips('prog', [['resumen', 'Resumen'], ['musculos', 'Músculos'], ['informes', 'Informes'], ['cuerpo', 'Cuerpo'], ['salud', 'Salud']], ui.prog)}</div>${{ resumen: pSummary, musculos: pMuscles, informes: pReports, cuerpo: pBody, salud: pHealth }[ui.prog]()}`;
@@ -415,7 +427,7 @@
   async function notify() { const o = { body: 'A por la siguiente serie.', tag: 'rest', icon: 'icon-192.png' }; try { const r = await navigator.serviceWorker?.getRegistration(); r ? await r.showNotification('Descanso terminado', o) : new Notification('Descanso terminado', o); } catch (e) { } }
   const startRest = s => { if (!s) return; S.active.restTot = s; S.active.restEnd = Date.now() + s * 1000; };
   let lock; async function wake() { try { if (S.active && S.settings.wake && !document.hidden && navigator.wakeLock) { if (!lock || lock.released) lock = await navigator.wakeLock.request('screen'); } else if (lock && !S.active) { await lock.release(); lock = null; } } catch (e) { } }
-  document.addEventListener('visibilitychange', () => { wake(); tick(); if (document.hidden && saveT) flush(); });
+  document.addEventListener('visibilitychange', () => { wake(); tick(); if (document.hidden && saveT) flush(); if (NAT) { NAT.aviso(document.hidden && S.active && S.active.restEnd > Date.now() && Notification.permission === 'granted' ? S.active.restEnd : 0); if (!document.hidden) syncHealth(); } });
 
   /* ---------- rutinas compartidas ---------- */
   const pack = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -587,6 +599,7 @@
     cmp: d => { ui.cmp = ui.cmp.includes(d.id) ? ui.cmp.filter(x => x !== d.id) : [...ui.cmp, d.id].slice(-2); closeSheet(); render(true); if (ui.cmp.length === 1) toast('Elige otra foto para comparar'); }, clearCmp: () => { ui.cmp = []; render(true); }, delP: async d => { if (await ask('Borrar foto', 'No se puede recuperar.', 'Borrar', true)) { await X.DB.delPhoto(d.id); photos = photos.filter(p => p.id !== d.id); ui.cmp = ui.cmp.filter(x => x !== d.id); render(true); } },
     /* app Salud */
     health: async () => {
+      if (NAT) return syncHealth(true);
       let t = ''; try { t = await navigator.clipboard.readText(); } catch (e) { }
       if (C.isHealth(t)) return healthIn(t);
       sheet('Traer de Salud', `<div class="form"><p>No encuentro los datos copiados. Haz esto en el iPhone:</p>${hSteps}<label class="f">Si no te deja, pégalos aquí<textarea id="hp" rows="4" placeholder="Mantén pulsado y toca Pegar"></textarea></label><button class="btn primary" data-a="healthGo">Traer</button></div>`);
@@ -610,7 +623,7 @@
       const o = JSON.parse(text); if (!Array.isArray(o.workouts) || !Array.isArray(o.routines) || !o.settings) throw 0;
       const empty = S.demo || !(S.workouts.length || S.routines.length || S.measures.length || S.active);
       if (!empty && !(await ask('Restaurar copia', `La copia tiene ${o.workouts.length} entrenamientos y ${o.routines.length} rutinas. Sustituirá los datos actuales.`, 'Restaurar', true))) return;
-      S = migrate(o); S.active = null; U.s = S.settings; theme(); save(); persist(); go('#/'); toast(empty ? `${o.workouts.length} entrenamientos listos` : 'Copia restaurada');
+      S = migrate(o); S.active = null; U.s = S.settings; theme(); save(); persist(); hLast = 0; syncHealth(); go('#/'); toast(empty ? `${o.workouts.length} entrenamientos listos` : 'Copia restaurada');
     } catch (e) { toast('Ese archivo no es una copia de Magnesia.'); }
   }
   /* acepta varios archivos a la vez: entrenamientos y medidas */
@@ -679,7 +692,7 @@
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.in === 'set') { e.preventDefault(); const l = $$('[data-in=set]'), n = l[l.indexOf(e.target) + 1]; n ? n.focus() : e.target.blur(); } });
 
   render(); wake();
-  persist();
+  persist(); syncHealth();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     /* versión nueva: se aplica sola si no estás a mitad de algo */
     const had = !!navigator.serviceWorker.controller;
