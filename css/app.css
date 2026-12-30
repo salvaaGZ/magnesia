@@ -163,3 +163,4 @@ ol.tips { padding-left: 24px; margin: 0; display: grid; gap: 10px; } ol.tips li:
 /* notas de la rutina */
 .item .rnote { font-size: 14px; line-height: 1.45; color: var(--mute); margin-top: 6px; white-space: pre-line; overflow-wrap: anywhere; } .item .rvid { display: inline-block; padding: 8px 0 4px; } .foco .rvid { display: inline-block; }
 .item.top { align-items: flex-start; }
+.raw { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sunk); border-radius: 12px; padding: 12px; font-size: 13px; margin: 0; } a.btn { text-decoration: none; } details.card > summary { cursor: pointer; font-weight: 700; } .stats.hstats { grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); } .hstats b { font-size: 23px; }

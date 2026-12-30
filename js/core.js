@@ -17,7 +17,7 @@
         bar: 20, plates: [25, 20, 15, 10, 5, 2.5, 1.25], sound: true, vibrate: true, wake: true,
         weekGoal: 4, setGoal: 10, name: '', bwVolume: false, suggest: true
       },
-      custom: [], folders: [], routines: [], workouts: [], measures: [], exNotes: {}, active: null, trainer: null
+      custom: [], folders: [], routines: [], workouts: [], measures: [], health: {}, healthAt: null, exNotes: {}, active: null, trainer: null
     };
   }
 
@@ -437,6 +437,57 @@
     });
     return { measures: list, n, bad };
   }
+  /* ---------- app Salud (texto que copia el atajo del iPhone) ---------- */
+  /* El iPhone escribe los números a su manera: 8.123 pueden ser ocho mil pasos y 82.4, kilos. Decide lo que cabe en cada dato */
+  const HLIM = { kg: [25, 350], fat: [2, 75], kcal: [0, 15000], steps: [0, 150000], hr: [25, 160] };
+  function healthNum(k, raw, sep) {
+    const s = (String(raw).match(/\d[\d.,\s\u00a0\u202f'’]*/) || [''])[0].replace(/[\s'’]/g, '').replace(/[.,]+$/, ''); if (!s) return NaN;
+    const seps = s.match(/[.,]/g) || [], last = Math.max(s.lastIndexOf('.'), s.lastIndexOf(',')), dec = parseFloat(last < 0 ? s : s.slice(0, last).replace(/[.,]/g, '') + '.' + s.slice(last + 1)), all = parseFloat(s.replace(/[.,]/g, ''));
+    if (sep && seps.length) return parseFloat(s.split(sep === ',' ? '.' : ',').join('').replace(sep, '.'));
+    const group = seps.length && /^\d{1,3}([.,]\d{3})+$/.test(s) && new Set(seps).size === 1;
+    return group && (seps.length > 1 || k === 'steps' || k === 'kcal' && all < 5000) ? all : dec;
+  }
+  /* ¿coma o punto decimal? Lo dicen los valores que no admiten dos lecturas, como 82,4 o 1.234,5 */
+  function healthSep(vals) {
+    for (const v of vals) { const s = v.replace(/[^\d.,]/g, ''), m = s.match(/^\d+(?:([.,])\d{3})*(?:([.,])(\d+))?$/); if (m && m[2] && m[1] !== m[2] && (m[1] || m[3].length !== 3 || /^0|^\d{4}/.test(s))) return m[2]; }
+    return '';
+  }
+  const isHealth = t => /^\s*magnesia-salud\b/.test(t || '');
+  function parseHealth(text) {
+    if (!isHealth(text)) throw new Error('Ese texto no viene del atajo de Salud.');
+    const days = {}, nights = [], bad = [], lines = text.split(/\r?\n/).slice(1), sep = healthSep(lines.map(l => l.split('\t')).filter(c => HLIM[c[0].trim()]).map(c => c[2] || '')); const put = (d, k, v) => { (days[d] = days[d] || {})[k] = v; };
+    lines.forEach(l => {
+      const c = l.split('\t'), k = c[0].trim(); if (!k || k === 'fin') return;
+      if (k === 'sleep') { const a = parseDate((c[1] || '').trim()), b = parseDate((c[2] || '').trim()); if (!(b > a) || b - a > DAY) { bad.push(l); return; } nights.push([a, b, c[3] || '']); return; }
+      const t = parseDate((c[1] || '').trim()), u = (c[3] || '').trim().toLowerCase(); let v = HLIM[k] ? healthNum(k, c[2] || '', sep) : NaN;
+      if (k === 'kg') v = /^(lb|libra)/.test(u) ? v * LB : /^st/.test(u) ? v * 14 * LB : /^g/.test(u) ? v / 1000 : v;
+      if (k === 'fat' && v > 0 && v < 1) v *= 100; if (k === 'kcal' && /^kj/.test(u)) v /= 4.184;
+      if (!isFinite(t) || !(v >= HLIM[k]?.[0] && v <= HLIM[k][1])) { if (HLIM[k] && (c[2] || '').trim() || !HLIM[k]) bad.push(l); return; }
+      if (v > 0) put(dayKey(t), k, round(v, k === 'kg' || k === 'fat' ? .1 : 1));
+    });
+    /* sueño: se descarta despierto y «en la cama», y los tramos del reloj y del iPhone que se pisan cuentan una vez */
+    const awake = /vigilia|awake|despiert/i, bed = /cama|in ?bed/i, asleep = nights.filter(n => !awake.test(n[2]) && !bed.test(n[2])), has = new Set(asleep.map(n => nightOf(n[1]))), use = [...asleep, ...nights.filter(n => bed.test(n[2]) && !has.has(nightOf(n[1])))].sort((a, b) => a[0] - b[0]);
+    const sum = {}; let end = 0; use.forEach(([a, b]) => { const from = Math.max(a, end); if (b > from) { const d = nightOf(b); sum[d] = (sum[d] || 0) + b - from; end = b; } });
+    Object.entries(sum).forEach(([d, ms]) => put(d, 'sleep', Math.round(ms / 6e4)));
+    return { days, bad };
+  }
+  /* la noche cuenta para el día en que te despiertas */
+  const nightOf = t => dayKey(t + 6 * 36e5);
+  function mergeHealth(st, days, now = Date.now()) {
+    st.health = { ...(st.health || {}) }; const n = {};
+    Object.entries(days).forEach(([d, o]) => {
+      const h = { ...(st.health[d] || {}) }, t = parseDate(d) + 12 * 36e5;
+      /* el primer día de la ventana puede venir cortado: en lo que se suma, gana el valor mayor */
+      ['kcal', 'steps', 'sleep'].forEach(k => { if (o[k] > 0) { h[k] = Math.max(o[k], h[k] || 0); n[k] = (n[k] || 0) + 1; } });
+      if (o.hr > 0) { h.hr = o.hr; n.hr = (n.hr || 0) + 1; }
+      if (Object.keys(h).length) st.health[d] = h;
+      const b = ['kg', 'fat'].filter(k => o[k] > 0); if (!b.length) return;
+      let m = st.measures.find(x => dayKey(x.date) === d); if (!m) st.measures.push(m = { id: uid(), date: t, auto: {} });
+      /* lo que apuntaste tú a mano no se toca */
+      b.forEach(k => { if (!(m[k] > 0) || m.auto && m.auto[k]) { m[k] = o[k]; m.auto = { ...m.auto, [k]: 1 }; } n[k] = (n[k] || 0) + 1; });
+    });
+    if (Object.keys(n).length) st.healthAt = now; return n;
+  }
   const q = v => /[",\n]/.test(String(v ?? '')) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? '');
   /* Evita que una hoja de cálculo ejecute como fórmula un texto escrito por el usuario */
   const txt = v => q(/^[=+\-@]/.test(v || '') ? "'" + v : v);
@@ -520,6 +571,6 @@
 
   const api = { DAY, LB, uid, round, norm, defaults, BY_ID, getEx, allEx, has, alternatives, e1rm, bodyweight, setVolume, setHasData, workoutStats, sorted, exHistory, sessionBest, METRICS, metricsFor,
     records, repRecords, prsOf, prevSets, matchPrev, increment, suggest, plates, warmup, dayStart, addDays, weekStart, dayKey, streak, restDays, muscleSets, recovery, nextRoutine, weekly, report,
-    startFrom, goalOf, mergeRoutines, asRoutineItems, routineChanged, estimate, parseCSV, parseDate, importCSV, isMeasures, importMeasures, toCSV, program };
+    startFrom, goalOf, mergeRoutines, asRoutineItems, routineChanged, estimate, parseCSV, parseDate, importCSV, isMeasures, importMeasures, isHealth, parseHealth, mergeHealth, toCSV, program };
   if (typeof module !== 'undefined') module.exports = api; else root.CORE = api;
 })(typeof window !== 'undefined' ? window : globalThis);
