@@ -54,7 +54,26 @@
     const s = C.workoutStats(S, w), names = [...new Set(w.items.map(i => ex(i.ex).name))].join(', '), pr = (w.prs || []).length;
     return `<a class="item" href="#/historial/${esc(w.id)}"><span class="date">${new Date(w.start).getDate()}<small>${X.date(w.start, { month: 'short' })}</small></span><div class="grow"><h3>${esc(w.title)}</h3><small>${X.dur(s.dur)} · ${nf(U.w(s.vol), 0)} ${S.settings.unit} · ${s.sets} ${s.sets === 1 ? 'serie' : 'series'}</small><small class="clip">${esc(names)}</small></div>${pr ? `<span class="pr">${pr} ${pr > 1 ? 'récords' : 'récord'}</span>` : ''}</a>`;
   }
+  /* ---------- panel de hoy: cada cifra con sus últimos 7 días ---------- */
+  function dash() {
+    const today = C.dayStart(Date.now()), days = [6, 5, 4, 3, 2, 1, 0].map(i => C.addDays(today, -i)), H = S.health || {}, any = Object.keys(H).length, a = S.active, fresh = NAT || S.healthAt >= today;
+    const time = {}, vol = {}; S.workouts.filter(w => w.start >= days[0]).forEach(w => { const k = C.dayKey(w.start), s = C.workoutStats(S, w); time[k] = (time[k] || 0) + s.dur; vol[k] = (vol[k] || 0) + s.vol; });
+    if (a && a.start >= today) { const k = C.dayKey(today); time[k] = (time[k] || 0) + (Date.now() - a.start) / 1000; vol[k] = (vol[k] || 0) + C.workoutStats(S, a).vol; }
+    const tile = (k, ic, name, get, fmt, unit, foot) => {
+      const v = days.map(t => get(C.dayKey(t)) || 0), mx = Math.max(...v), past = v.slice(0, 6).filter(x => x > 0), avg = past.length ? past.reduce((x, y) => x + y, 0) / past.length : 0, known = foot || mx && (fresh || v[6] > 0);
+      const val = known ? fmt(v[6]) : '–', note = foot ? foot(v) : !known ? 'Sin datos de hoy' : avg ? `Media ${fmt(avg)}` : 'Primer día';
+      return `<button class="dt" data-a="dash" data-k="${k}" aria-label="${esc(`${name}: ${val} ${unit}. ${note}`)}"><span class="dl">${icon(ic)}${name}</span><b>${esc(val)}${unit && known ? `<i>${esc(unit)}</i>` : ''}</b><span class="dm">${v.map((x, i) => `<i class="${i === 6 ? 'on' : ''}" style="height:${mx ? Math.max(8, Math.round(x / mx * 100)) : 8}%"></i>`).join('')}</span><small>${esc(note)}</small></button>`;
+    };
+    const he = k => d => (H[d] || {})[k], sum = v => v.reduce((x, y) => x + y, 0), show = k => NAT && any || hList(k).length;
+    const t = [show('steps') && tile('steps', 'shoe', 'Pasos hoy', he('steps'), v => nf(v, 0), ''), show('kcal') && tile('kcal', 'flame', 'Calorías hoy', he('kcal'), v => nf(v, 0), 'kcal'), show('km') && tile('km', 'pin', 'Distancia hoy', he('km'), v => nf(U.d(v), 2), S.settings.dist),
+      tile('time', 'timer', 'Entrenado hoy', d => time[d], v => X.dur(v), '', v => `7 días: ${X.dur(sum(v)).replace(/(h \d+) min$/, '$1')}`), !any && tile('vol', 'plate', 'Levantado hoy', d => vol[d], v => nf(U.w(v), 0), S.settings.unit, v => `${nf(U.w(sum(v)), 0)} ${S.settings.unit} en 7 días`)].filter(Boolean);
+    const last = (k, max) => { const l = hList(k), x = l[l.length - 1]; return x && x.t >= C.addDays(today, -max) ? x : null; }, when = x => x.t >= today ? 'hoy' : X.date(x.t, { day: 'numeric', month: 'short' });
+    const sl = last('sleep', 1), hr = last('hr', 2), kg = last('kg', 60), old = kg && hList('kg').filter(x => x.t <= kg.t - 21 * C.DAY && x.t >= kg.t - 60 * C.DAY).pop(), dk = old ? U.w(kg.v) - U.w(old.v) : 0;
+    const more = [sl && ['sleep', X.dur(sl.v * 60), sl.t >= today ? 'Sueño, anoche' : 'Sueño, ' + when(sl)], hr && ['hr', HE.hr[2](hr.v), 'Pulso en reposo, ' + when(hr)], kg && ['kg', HE.kg[2](kg.v), old ? `Peso, ${Math.abs(dk) < .1 ? 'igual' : (dk > 0 ? '+' : '−') + nf(Math.abs(dk), 1)} desde el ${X.date(old.t, { day: 'numeric', month: 'short' })}` : 'Peso, ' + when(kg)]].filter(Boolean);
+    return `<section class="dash" aria-label="Tu día"><div class="dg">${t.join('')}</div>${more.length ? `<div class="dx">${more.map(([k, v, l]) => `<button data-a="dash" data-k="${k}"><b>${esc(v)}</b><small>${esc(l)}</small></button>`).join('')}</div>` : ''}${any ? '' : `<button class="link" data-a="dash" data-k="salud">Ver también pasos, calorías y distancia</button>`}</section>`;
+  }
   const recLevel = v => v >= 85 ? 0 : v >= 65 ? 1 : v >= 45 ? 2 : v >= 25 ? 3 : 4;
+  let seen = '';
   function vToday() {
     const gear = `<a class="ghost" href="#/ajustes" aria-label="Ajustes">${icon('gear')}</a>`;
     if (!S.workouts.length && !S.routines.length && !S.active) return stage('hoy', { v: 'b', sets: { dorsal: 4, espalda: 4, trapecio: 3, hombro: 3 }, top: `<b class="row" style="gap:10px;font-size:17px;margin:0">${X.logo()}MAGNA</b>${gear}`, title: 'Entrena lo que toca', sub: '<p class="sub">Tu cuerpo te dice qué está listo. MAGNA te lo enseña.</p>', cta: setSlab(['Traer mi historial', 'next', 'data-a="importFile"']) })
@@ -70,8 +89,9 @@
     const [title, sub, cta] = a ? [a.title || 'Entrenamiento', `En marcha, ${as.sets} de ${tot} series`, ['Seguir entrenando', 'play', 'href="#/entreno"']]
       : nx ? [nx.r.name, `${X.dur(C.estimate(nx.r.items, S))}, ${nx.r.items.length} ejercicios. Recuperado al ${nx.ready} %`, ['Empezar', 'play', `data-a="start" data-id="${esc(nx.r.id)}"`]]
         : ['¿Entrenas hoy?', 'Empieza vacío y guárdalo como rutina después.', ['Empezar', 'play', 'data-a="startEmpty"']];
-    return stage('hoy', { sets, v, tags, title, top: `<b>${esc((d => d[0].toUpperCase() + d.slice(1))(X.date(Date.now(), { weekday: 'long', day: 'numeric' }).replace(',', '')))}</b><div class="row"><span>${n >= S.settings.weekGoal ? `${n} esta semana, objetivo cumplido` : `${n} de ${S.settings.weekGoal} esta semana`}</span>${gear}</div>`, sub: `<p class="sub">${esc(sub)}</p>`, cta: setSlab(cta) })
-    + `<div class="week">${days}</div><div class="racha"><span>${[st > 1 ? `${st} semanas seguidas` : '', rest ? `${rest} ${rest === 1 ? 'día' : 'días'} de descanso` : ''].filter(Boolean).join(', ')}</span>${a ? '' : S.routines.length ? '<button class="link" data-a="quick">Elegir otra rutina</button>' : '<a class="link" href="#/rutinas">Crear rutinas</a>'}</div>
+    const name = String(S.settings.name || (NAT && NAT.nombre) || '').trim().split(/\s+/)[0]; seen = today;
+    return stage('hoy', { sets, v, tags, title, top: `<div class="hola"><b>Hola${name ? ', ' + esc(name) : ''}</b><span>${esc((d => d[0].toUpperCase() + d.slice(1))(X.date(Date.now(), { weekday: 'long', day: 'numeric' }).replace(',', '')))}</span></div><div class="row">${gear}</div>`, sub: `<p class="sub">${esc(sub)}</p>`, cta: setSlab(cta) })
+    + dash() + `<div class="week">${days}</div><div class="racha"><span>${[n >= S.settings.weekGoal ? `${n} esta semana, objetivo cumplido` : `${n} de ${S.settings.weekGoal} esta semana`, st > 1 ? `${st} semanas seguidas` : '', rest ? `${rest} ${rest === 1 ? 'día' : 'días'} de descanso` : ''].filter(Boolean).join(', ')}</span>${a ? '' : S.routines.length ? '<button class="link" data-a="quick">Elegir otra rutina</button>' : '<a class="link" href="#/rutinas">Crear rutinas</a>'}</div>
     <div class="cols"><section><div class="row between"><h2>Últimos entrenamientos</h2><a href="#/historial" class="link">Ver todos</a></div>${C.sorted(S).slice(0, 4).map(workoutRow).join('') || '<p class="mute">Aquí aparecerán tus sesiones.</p>'}</section>
       <section class="card"><h2>Recuperación</h2><small>${tired.length ? 'Más cargados: ' + tired.slice(0, 3).map(([m, v]) => `${mus(m).toLowerCase()} (${v} %)`).join(', ') + '.' : 'Todos los grupos están descansados.'}</small>
       ${X.body(m => recLevel(rec[m] ?? 100), m => (rec[m] ?? 100) + ' % recuperado')}<div class="legend">Listo <i class="l0"></i><i class="l1"></i><i class="l2"></i><i class="l3"></i><i class="l4"></i> Cargado</div><small style="display:block;margin-top:14px">Estimación según tus series recientes. Si notas dolor o cansancio, hazle caso a tu cuerpo.</small></section></div>`;
@@ -309,32 +329,33 @@
     ${ph.length ? `<div class="photos">${ph.map(p => `<button data-a="photoMenu" data-id="${esc(p.id)}" class="${ui.cmp.includes(p.id) ? 'sel' : ''}"><img src="${purl(p)}" alt=""><small>${X.date(p.date)}</small></button>`).join('')}</div>` : '<p class="empty-chart">Solo se guardan en este dispositivo.</p>'}</section></div>`;
   }
   /* ---------- app Salud ---------- */
-  const HE = { kcal: ['Calorías', 'calorías activas', v => nf(v, 0) + ' kcal', 'bar'], steps: ['Pasos', 'pasos al día', v => nf(v, 0) + ' pasos', 'bar'], sleep: ['Sueño', 'de sueño', v => X.dur(v * 60), 'bar'], hr: ['Pulso', 'pulso en reposo', v => nf(v, 0) + ' lpm', 'line'], kg: ['Peso', 'peso', v => `${nf(U.w(v), 1)} ${S.settings.unit}`, 'line'], fat: ['Grasa', 'grasa corporal', v => nf(v, 1) + ' %', 'line'] };
+  const HE = { kcal: ['Calorías', 'calorías activas', v => nf(v, 0) + ' kcal', 'bar'], steps: ['Pasos', 'pasos al día', v => nf(v, 0) + ' pasos', 'bar'], sleep: ['Sueño', 'de sueño', v => X.dur(v * 60), 'bar'], km: ['Distancia', 'andando o corriendo', v => `${nf(U.d(v), 2)} ${S.settings.dist}`, 'bar'], hr: ['Pulso', 'pulso en reposo', v => nf(v, 0) + ' lpm', 'line'], kg: ['Peso', 'peso', v => `${nf(U.w(v), 1)} ${S.settings.unit}`, 'line'], fat: ['Grasa', 'grasa corporal', v => nf(v, 1) + ' %', 'line'] };
   const hList = k => (k === 'kg' || k === 'fat' ? S.measures.filter(m => m[k] > 0).map(m => ({ t: m.date, v: m[k] })) : Object.entries(S.health || {}).filter(([, o]) => o[k] > 0).map(([d, o]) => ({ t: C.parseDate(d) + 12 * 36e5, v: o[k] }))).sort((a, b) => a.t - b.t);
   const hSteps = `<ol class="tips" style="margin-top:12px"><li>En el iPhone, abre el atajo «Salud a MAGNA» y espera a que diga «Datos copiados».</li><li>Vuelve aquí y toca «Traer de Salud».</li><li>Si el iPhone pregunta, toca «Pegar».</li></ol>`;
   /* dentro de la app de iPhone, Salud se lee directamente */
   const NAT = window.MagnesiaNativa; let hBusy = false, hLast = 0;
+  const onHome = () => ['', '#', '#/'].includes(location.hash);
   async function syncHealth(manual) {
     if (!NAT || hBusy || (!manual && Date.now() - hLast < 6e4)) return; hBusy = true;
     try {
-      const days = S.healthAt ? Math.min(365, Math.ceil((Date.now() - S.healthAt) / C.DAY) + 7) : 365, text = await NAT.salud(days); hLast = Date.now();
+      const days = S.healthAt && S.healthKm ? Math.min(365, Math.ceil((Date.now() - S.healthAt) / C.DAY) + 7) : 365, text = await NAT.salud(days); hLast = Date.now(); S.healthKm = 1;
       if (manual) return healthIn(text);
       const n = C.mergeHealth(S, C.parseHealth(text).days); if (!Object.keys(n).length) return;
-      save(); persist(); if (location.hash === '#/progreso' && ['salud', 'cuerpo'].includes(ui.prog) && !$('#sheet').open) render(true);
+      save(); persist(); if ((onHome() || location.hash === '#/progreso' && ['salud', 'cuerpo'].includes(ui.prog)) && !$('#sheet').open) render(true);
     } catch (e) { if (manual) toast(typeof e === 'string' ? e : e.message || 'No se ha podido leer Salud.'); } finally { hBusy = false; }
   }
   const hInstall = NAT ? '' : `<section class="card"><h2>La primera vez</h2><p style="margin:8px 0 14px">Instala el atajo en el iPhone. Se descarga, lo abres y tocas «Añadir atajo». Si ya tenías uno, borra antes el viejo en la app Atajos.</p><a class="btn wide" href="https://github.com/salvaaGZ/magnesia/raw/main/atajo/Salud%20a%20MAGNA.shortcut" target="_blank" rel="noopener">Instalar el atajo</a></section>`;
   function pHealth() {
     const have = Object.keys(HE).filter(k => hList(k).length), any = Object.keys(S.health || {}).length || S.healthAt, k = have.includes(ui.hk) ? ui.hk : have[0], today = C.dayStart(Date.now());
     const btn = `<button class="btn primary wide" data-a="health">${NAT ? 'Actualizar ahora' : 'Traer de Salud'}</button>`;
-    if (NAT && !any) return `<div class="stack lg"><p>Peso, grasa, calorías, pasos, sueño y pulso en reposo, junto a tus entrenos. Se guardan solo en este móvil y se actualizan solos al abrir MAGNA.</p>${btn}</div>`;
+    if (NAT && !any) return `<div class="stack lg"><p>Peso, grasa, calorías, pasos, distancia, sueño y pulso en reposo, junto a tus entrenos. Se guardan solo en este móvil y se actualizan solos al abrir MAGNA.</p>${btn}</div>`;
     if (!any) return `<div class="stack lg"><p>Peso, grasa, calorías, pasos, sueño y pulso en reposo, junto a tus entrenos. Se guardan solo en este móvil.</p>${hInstall}<section class="card"><h2>Cada vez que quieras actualizar</h2>${hSteps}<div style="margin-top:16px">${btn}</div></section></div>`;
     /* media de los últimos 7 días completos; en peso y grasa, el último dato */
     const tile = x => { const l = hList(x); if (x === 'kg' || x === 'fat') return stat(HE[x][2](l[l.length - 1].v), x === 'kg' ? 'Último peso' : 'Última grasa'); const w = l.filter(d => d.t >= C.addDays(today, -7) && (d.t < today || x === 'sleep' || x === 'hr')); const v = w.reduce((a, d) => a + d.v, 0) / w.length; return w.length ? stat(x === 'steps' ? nf(v, 0) : HE[x][2](v), HE[x][0] + ', media 7 días') : ''; };
-    const l = hList(k).filter(d => d.t >= C.addDays(today, k === 'kg' || k === 'fat' ? -365 : -30)), show = l.length ? l : hList(k).slice(-30), dv = v => k === 'kg' ? U.w(v) : k === 'sleep' ? v / 60 : v, back = v => k === 'kg' ? `${nf(v, 1)} ${S.settings.unit}` : k === 'sleep' ? X.dur(v * 3600) : HE[k][2](v);
+    const l = hList(k).filter(d => d.t >= C.addDays(today, k === 'kg' || k === 'fat' ? -365 : -30)), show = l.length ? l : hList(k).slice(-30), dv = v => k === 'kg' ? U.w(v) : k === 'sleep' ? v / 60 : k === 'km' ? U.d(v) : v, back = v => k === 'kg' ? `${nf(v, 1)} ${S.settings.unit}` : k === 'sleep' ? X.dur(v * 3600) : k === 'km' ? `${nf(v, 2)} ${S.settings.dist}` : HE[k][2](v);
     const tr = new Set(S.workouts.map(w => C.dayKey(w.start))), g = [0, 1].map(on => hList(k).filter(d => d.t >= C.addDays(today, -30) && d.t < today && tr.has(C.dayKey(d.t)) === !!on)), avg = a => a.reduce((x, d) => x + d.v, 0) / a.length;
     return `<div class="stack lg"><div>${btn}<p style="margin-top:8px"><small>${S.healthAt ? 'Actualizado ' + esc(X.date(S.healthAt, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })) : ''}</small></p></div>
-    <div class="stats hstats">${have.map(tile).join('')}</div>${k ? `<section class="card"><div style="margin-bottom:14px">${chips('hk', have.map(x => [x, HE[x][0]]), k)}</div>${X.chart(HE[k][3], show.map(d => ({ t: d.t, v: dv(d.v) })), back, HE[k][0])}${['kcal', 'steps', 'sleep'].includes(k) && g[0].length > 2 && g[1].length > 2 ? `<p style="margin-top:14px">Días que entrenas: <b>${HE[k][2](avg(g[1]))}</b>. Días de descanso: <b>${HE[k][2](avg(g[0]))}</b>.</p>` : ''}</section>` : ''}
+    <div class="stats hstats">${have.map(tile).join('')}</div>${k ? `<section class="card"><div style="margin-bottom:14px">${chips('hk', have.map(x => [x, HE[x][0]]), k)}</div>${X.chart(HE[k][3], show.map(d => ({ t: d.t, v: dv(d.v) })), back, HE[k][0])}${['kcal', 'steps', 'km', 'sleep'].includes(k) && g[0].length > 2 && g[1].length > 2 ? `<p style="margin-top:14px">Días que entrenas: <b>${HE[k][2](avg(g[1]))}</b>. Días de descanso: <b>${HE[k][2](avg(g[0]))}</b>.</p>` : ''}</section>` : ''}
     ${NAT ? '' : `<details class="card"><summary>Cómo se actualiza</summary>${hSteps}</details>`}${hInstall}</div>`;
   }
   function healthIn(text) {
@@ -370,7 +391,7 @@
   }
 
   /* ---------- navegación ---------- */
-  const TABS = [['#/', 'Hoy', 'today'], ['#/rutinas', 'Rutinas', 'list'], ['#/historial', 'Calendario', 'cal'], ['#/ejercicios', 'Ejercicios', 'bell'], ['#/progreso', 'Progreso', 'trend'], ['#/ajustes', 'Ajustes', 'gear']];
+  const TABS = [['#/', 'Inicio', 'home'], ['#/rutinas', 'Rutinas', 'rut'], ['#/historial', 'Calendario', 'cal'], ['#/ejercicios', 'Ejercicios', 'dumb'], ['#/progreso', 'Progreso', 'chart'], ['#/ajustes', 'Ajustes', 'gear']];
   function route() {
     const p = location.hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } });
     if (draft && location.hash !== draft.hash) draft = null;
@@ -386,11 +407,17 @@
     }
     return [0, vToday()];
   }
+  /* barra flotante: se crea una vez para que la cápsula se deslice de una pestaña a otra */
+  function tabs(on) {
+    const n = $('#tabs'); if (!n.children.length) n.innerHTML = '<i class="pill"></i>' + TABS.slice(0, 5).map(t => `<a href="${t[0]}">${icon(t[2])}<span>${t[1]}</span></a>`).join('');
+    const ok = on >= 0 && on < 5; n.classList.toggle('none', !ok); if (ok) n.style.setProperty('--i', on);
+    [...n.querySelectorAll('a')].forEach((x, j) => { x.classList.toggle('on', j === on); if (j === on) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
+  }
   function render(keep) {
     const y = scrollY, [tab, html] = route();
     $('#main').className = keep ? '' : 'enter'; $('#main').innerHTML = html; X.hydrate($('#main'));
     const link = (t, j) => `<a href="${t[0]}" class="nav ${j === tab ? 'on' : ''}" ${j === tab ? 'aria-current="page"' : ''}>${t[1]}</a>`;
-    $('#nav').innerHTML = TABS.map(link).join(''); $('#tabs').innerHTML = TABS.slice(0, 5).map(link).join(''); $('#slab').innerHTML = slab;
+    $('#nav').innerHTML = TABS.map(link).join(''); tabs(tab); $('#slab').innerHTML = slab;
     document.body.classList.toggle('full', tab === -1 && !!S.active && !listMode());
     $('#demo').hidden = !S.demo; dock();
     $$('.noteline').forEach(grow); const now = $('.sc.now'); if (now) now.parentNode.scrollLeft = now.offsetLeft - 90;
@@ -427,7 +454,7 @@
   async function notify() { const o = { body: 'A por la siguiente serie.', tag: 'rest', icon: 'icon-192.png' }; try { const r = await navigator.serviceWorker?.getRegistration(); r ? await r.showNotification('Descanso terminado', o) : new Notification('Descanso terminado', o); } catch (e) { } }
   const startRest = s => { if (!s) return; S.active.restTot = s; S.active.restEnd = Date.now() + s * 1000; };
   let lock; async function wake() { try { if (S.active && S.settings.wake && !document.hidden && navigator.wakeLock) { if (!lock || lock.released) lock = await navigator.wakeLock.request('screen'); } else if (lock && !S.active) { await lock.release(); lock = null; } } catch (e) { } }
-  document.addEventListener('visibilitychange', () => { wake(); tick(); if (document.hidden && saveT) flush(); if (NAT) { NAT.aviso(document.hidden && S.active && S.active.restEnd > Date.now() && Notification.permission === 'granted' ? S.active.restEnd : 0); if (!document.hidden) syncHealth(); } });
+  document.addEventListener('visibilitychange', () => { wake(); tick(); if (document.hidden && saveT) flush(); if (NAT) { NAT.aviso(document.hidden && S.active && S.active.restEnd > Date.now() && Notification.permission === 'granted' ? S.active.restEnd : 0); if (!document.hidden) syncHealth(); } if (!document.hidden && onHome() && seen && seen !== C.dayKey(Date.now()) && !$('#sheet').open) render(true); });
 
   /* ---------- rutinas compartidas ---------- */
   const pack = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -603,7 +630,7 @@
       let t = ''; try { t = await navigator.clipboard.readText(); } catch (e) { }
       if (C.isHealth(t)) return healthIn(t);
       sheet('Traer de Salud', `<div class="form"><p>No encuentro los datos copiados. Haz esto en el iPhone:</p>${hSteps}<label class="f">Si no te deja, pégalos aquí<textarea id="hp" rows="4" placeholder="Mantén pulsado y toca Pegar"></textarea></label><button class="btn primary" data-a="healthGo">Traer</button></div>`);
-    }, healthGo: () => { const t = $('#hp').value; if (!C.isHealth(t)) return toast('Pega primero lo que copia el atajo.'); healthIn(t); },
+    }, dash: d => { if (d.k === 'time' || d.k === 'vol') ui.prog = 'resumen'; else { ui.prog = 'salud'; if (HE[d.k]) ui.hk = d.k; } go('#/progreso'); }, healthGo: () => { const t = $('#hp').value; if (!C.isHealth(t)) return toast('Pega primero lo que copia el atajo.'); healthIn(t); },
     /* datos */
     importFile: () => pickFile('.json,application/json,.csv,.tsv,.txt,text/csv,text/comma-separated-values,text/plain,application/vnd.ms-excel', l => Promise.all(l.map(f => f.text())).then(doImport), true), csv: () => X.download(`magna-${stamp()}.csv`, C.toCSV(S), 'text/csv'), backup: () => X.download(`magna-copia-${stamp()}.json`, JSON.stringify({ ...S, active: null }), 'application/json'),
     restore: () => pickFile('.json,application/json', f => f.text().then(doRestore)),

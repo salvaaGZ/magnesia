@@ -439,7 +439,7 @@
   }
   /* ---------- app Salud (texto que copia el atajo del iPhone) ---------- */
   /* El iPhone escribe los números a su manera: 8.123 pueden ser ocho mil pasos y 82.4, kilos. Decide lo que cabe en cada dato */
-  const HLIM = { kg: [25, 350], fat: [2, 75], kcal: [0, 15000], steps: [0, 150000], hr: [25, 160] };
+  const HLIM = { kg: [25, 350], fat: [2, 75], kcal: [0, 15000], steps: [0, 150000], km: [0, 300], hr: [25, 160] };
   function healthNum(k, raw, sep) {
     const s = (String(raw).match(/\d[\d.,\s\u00a0\u202f'’]*/) || [''])[0].replace(/[\s'’]/g, '').replace(/[.,]+$/, ''); if (!s) return NaN;
     const seps = s.match(/[.,]/g) || [], last = Math.max(s.lastIndexOf('.'), s.lastIndexOf(',')), dec = parseFloat(last < 0 ? s : s.slice(0, last).replace(/[.,]/g, '') + '.' + s.slice(last + 1)), all = parseFloat(s.replace(/[.,]/g, ''));
@@ -478,7 +478,7 @@
       if (k === 'kg') v = /^(lb|libra)/.test(u) ? v * LB : /^st/.test(u) ? v * 14 * LB : /^g/.test(u) ? v / 1000 : v;
       if (k === 'fat' && v > 0 && v < 1) v *= 100; if (k === 'kcal' && /^kj/.test(u)) v /= 4.184;
       if (!isFinite(t) || !(v >= HLIM[k]?.[0] && v <= HLIM[k][1])) { if (HLIM[k] && (c[2] || '').trim() || !HLIM[k]) bad.push(l); return; }
-      if (v > 0) put(dayKey(t), k, round(v, k === 'kg' || k === 'fat' ? .1 : 1));
+      if (v > 0) put(dayKey(t), k, round(v, k === 'km' ? .01 : k === 'kg' || k === 'fat' ? .1 : 1));
     });
     /* sueño: se descarta despierto y «en la cama», y los tramos del reloj y del iPhone que se pisan cuentan una vez */
     const awake = /vigilia|awake|despiert/i, bed = /cama|in ?bed/i, asleep = nights.filter(n => !awake.test(n[2]) && !bed.test(n[2])), has = new Set(asleep.map(n => nightOf(n[1]))), use = [...asleep, ...nights.filter(n => bed.test(n[2]) && !has.has(nightOf(n[1])))].sort((a, b) => a[0] - b[0]);
@@ -493,7 +493,7 @@
     Object.entries(days).forEach(([d, o]) => {
       const h = { ...(st.health[d] || {}) }, t = parseDate(d) + 12 * 36e5;
       /* el primer día de la ventana puede venir cortado: en lo que se suma, gana el valor mayor */
-      ['kcal', 'steps', 'sleep'].forEach(k => { if (o[k] > 0) { h[k] = Math.max(o[k], h[k] || 0); n[k] = (n[k] || 0) + 1; } });
+      ['kcal', 'steps', 'km', 'sleep'].forEach(k => { if (o[k] > 0) { h[k] = Math.max(o[k], h[k] || 0); n[k] = (n[k] || 0) + 1; } });
       if (o.hr > 0) { h.hr = o.hr; n.hr = (n.hr || 0) + 1; }
       if (Object.keys(h).length) st.health[d] = h;
       const b = ['kg', 'fat'].filter(k => o[k] > 0); if (!b.length) return;
